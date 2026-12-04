@@ -68,9 +68,14 @@ starts or is billed. An unknown value is a tool error too.
   These are the review steps (narration, music, export). Answer each one with
   `agent_update`, where `responses` is an array of `{ requestId, optionId }` or,
   when the request allows free text, `{ requestId, text }`. Answer each request
-  id **once**. `agent_get` can keep listing an answered request until the next
-  turn completes, so track which requests you have already answered.
-- `completed`: the final message is in the response.
+  id **once**. Once Rubiic has taken an answer, `agent_get` stops listing the
+  request and `status` goes back to `working`. For a moment after
+  `agent_update` it may still show it, so track which ids you have answered
+  and don't send them again.
+- `completed`: the agent's final message is in the response, and only that
+  message. Anything it wrote earlier in the run doesn't reach you. Rubiic tells
+  the agent so, but if you need a checklist, table or quote back, ask for it in
+  the final message.
 - `failed`: the response carries an `error`.
 - `cancelled`: the invocation was cancelled.
 
@@ -210,9 +215,9 @@ type Export = { exportId: string; sceneId: string; format: string; status: strin
   `uncertain`, the render may or may not have been submitted. Report it; do
   not resubmit, because a resubmission risks a second charge.
 - An export's `status` goes from `running` to `succeeded` or `failed`.
-- Download URLs expire: after 3600 s for a render's MP4, and after 60 s for an
-  export file, a still or an image. Fetch the file right away, and ask for a new
-  URL each time with the same reference. Asking again never renders or
+- Download URLs expire after an hour (`expiresInSeconds: 3600`), for a render,
+  an export file, a still or an image alike. Fetch the file or share the link
+  soon, and ask for a new URL with the same reference once it has expired. Asking again never renders or
   generates anything. These URLs are temporary, so don't publish them.
 - `get_download_url` takes `kind: "still"` or `"image"` with an `artifactId`
   for the stills and images the agent saved in the project. Check the manifest

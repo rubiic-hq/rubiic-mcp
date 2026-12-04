@@ -17,6 +17,17 @@ what costs credits) and to this repository.
 - **The balance.** `connection_status` returns `credits: { available }`, what
   the account can spend now (credits held by work in flight left out), or
   `null` when the balance couldn't be read. It's still free and read-only.
+- **An answered request leaves `agent_get`.** Once Rubiic has taken an
+  `agent_update` answer, the request is no longer listed and `status` goes back
+  to `working`. Before, a run that kept working after an approval reported
+  `input_required` with the same request until it finished.
+- **Download links last an hour** for exports, stills and images, as they
+  already did for renders. They lasted 60 seconds, too short for a person to
+  click a link posted in chat.
+- **The final message stands alone.** `completed`'s result is only the agent's
+  final message, and Rubiic now tells the agent so in sessions started over
+  MCP, so the result no longer refers to text it wrote earlier that you never
+  received.
 - The skill is refreshed from rubiic.com. The Registry entry is unchanged: the
   server URL and transport are the same.
 
