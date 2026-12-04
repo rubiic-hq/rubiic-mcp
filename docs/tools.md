@@ -16,18 +16,19 @@ It accepts either credential:
 - **A personal access token** (`rbc_…`, from rubiic.com/account) as
   `Authorization: Bearer`.
 
-Both act as the account that granted them, and both reach the same fifteen
+Both act as the account that granted them, and both reach the same sixteen
 tools. The server's `instructions` summarise the workflow for clients that
 haven't loaded the skill.
 
 Every `agent_start` creates a new project. To check on, render or download
-something that already exists, use the project tools, never `agent_start`.
+something that already exists, use the project tools, never `agent_start`. To
+revise a finished project, use `agent_continue`.
 
 ## Checking the connection: `connection_status`
 
 | Tool | Input | Returns |
 | --- | --- | --- |
-| `connection_status` | `{}` | `{ accountId, control: "authenticated", agent, checkedAt }` |
+| `connection_status` | `{}` | `{ accountId, control: "authenticated", agent, credits, checkedAt }` |
 
 Call it after connecting or reconnecting. It is read-only, starts no project
 and costs nothing. `accountId` is the account this client reached. `control`
@@ -37,11 +38,18 @@ credential, and is one of `authenticated`, `authentication_required`,
 connection doesn't work end to end. An OAuth approval page that said "allowed"
 proves only that the grant was made, not that this client can use it.
 
+`credits` is `{ available }`: what the account can spend now, with credits held
+by work still in flight left out. It's the same number rubiic.com's Credits page
+shows. `credits` is `null` when the balance couldn't be read; treat that as
+unknown, and start nothing that costs credits until it reads again. The
+connection fields still answer.
+
 ## Starting a video: `agent_*`
 
 | Tool | Input | Returns |
 | --- | --- | --- |
 | `agent_start` | `{ message, modelTeam?, uploadTokens? }` | `{ invocationId, status, pollAfterMs, … }` |
+| `agent_continue` | `{ projectId, message }` | `{ invocationId, status, pollAfterMs, … }`, a new invocation |
 | `agent_get` | `{ invocationId }` | the invocation's current state |
 | `agent_update` | `{ invocationId, responses }` | the invocation after your answers |
 | `agent_cancel` | `{ invocationId }` | the cancellation request |
@@ -60,13 +68,41 @@ starts or is billed. An unknown value is a tool error too.
   These are the review steps (narration, music, export). Answer each one with
   `agent_update`, where `responses` is an array of `{ requestId, optionId }` or,
   when the request allows free text, `{ requestId, text }`. Answer each request
-  id **once**. `agent_get` can keep listing an answered request until the next
-  turn completes, so track which requests you have already answered.
-- `completed`: the final message is in the response.
+  id **once**. Once Rubiic has taken an answer, `agent_get` stops listing the
+  request and `status` goes back to `working`. For a moment after
+  `agent_update` it may still show it, so track which ids you have answered
+  and don't send them again.
+- `completed`: the agent's final message is in the response, and only that
+  message. Anything it wrote earlier in the run doesn't reach you. Rubiic tells
+  the agent so, but if you need a checklist, table or quote back, ask for it in
+  the final message.
 - `failed`: the response carries an `error`.
 - `cancelled`: the invocation was cancelled.
 
 The last three are terminal. Stop polling when you reach one.
+
+### Follow-ups: `agent_continue`
+
+`agent_continue` sends a follow-up to a project whose last invocation has
+finished (`completed`, `failed` or `cancelled`): a revision, a change, another
+version. `projectId` is the canonical id from `get_project`. It returns a **new**
+`invocationId`; poll it with `agent_get` and answer its `inputRequests` with
+`agent_update`, exactly as after `agent_start`. The `projectId` stays the same,
+and each follow-up gets its own invocation.
+
+- **Make the message self-contained.** Rubiic carries the project's saved
+  brief, scenes, renders and approvals into the follow-up, but not the previous
+  conversation.
+- **It runs on the project's own model team**, lowered to what the account's
+  plan allows now. There is no `modelTeam` argument.
+- **It's refused, and nothing is billed,** while the project's last invocation
+  is `working`, `authorization_required` or `input_required`. The tool error
+  names that invocation's id: poll it, or answer it, until it finishes. A project
+  whose conversation is open in the Rubiic app is refused too; continue it there.
+- **A follow-up can't attach a PDF yet.** `uploadTokens` is `agent_start`'s only.
+- If the answer is lost, Rubiic says it may have started. Sending
+  `agent_continue` again is safe while the first is running: it's refused and
+  names the first one's `invocationId` instead of starting another.
 
 ## Attaching a PDF
 
@@ -110,7 +146,8 @@ again. Don't compare `list_projects` before and after, or match titles.
 
 ### What costs credits
 
-`agent_start` (the agent's model usage while it builds the video), plus:
+`agent_start` and `agent_continue` (the agent's model usage while it builds or
+revises the video), plus:
 
 | Tool | Input | Costs credits |
 | --- | --- | --- |
@@ -178,9 +215,9 @@ type Export = { exportId: string; sceneId: string; format: string; status: strin
   `uncertain`, the render may or may not have been submitted. Report it; do
   not resubmit, because a resubmission risks a second charge.
 - An export's `status` goes from `running` to `succeeded` or `failed`.
-- Download URLs expire: after 3600 s for a render's MP4, and after 60 s for an
-  export file, a still or an image. Fetch the file right away, and ask for a new
-  URL each time with the same reference. Asking again never renders or
+- Download URLs expire after an hour (`expiresInSeconds: 3600`), for a render,
+  an export file, a still or an image alike. Fetch the file or share the link
+  soon, and ask for a new URL with the same reference once it has expired. Asking again never renders or
   generates anything. These URLs are temporary, so don't publish them.
 - `get_download_url` takes `kind: "still"` or `"image"` with an `artifactId`
   for the stills and images the agent saved in the project. Check the manifest
@@ -224,4 +261,4 @@ status tool), `FILE_REQUIRED` (name a file), `INTEGRITY_FAILED` (report the id),
 0.1 served the four `agent_*` tools from a second server at
 `https://rubiic.com/eve/agents/rubiic/eve/v1/mcp` (`rubiic-agent`). It still
 works with a personal access token, but everything is on `/api/mcp` now, and
-new setups should use only that.
+new setups should use only that. `agent_continue` is on `/api/mcp` only.

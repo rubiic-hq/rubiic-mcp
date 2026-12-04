@@ -85,15 +85,19 @@ Ask Claude something like:
 It starts the video with `agent_start` and answers the review questions (it may
 pass them to you). It then looks up the new project with `get_project`, renders
 it, and hands you the download. You can attach PDFs for Rubiic to work from.
+To revise a finished video, ask for the change: it sends a follow-up with
+`agent_continue` to the same project.
 Full reference: [docs/tools.md](docs/tools.md).
 
 After connecting, ask it to run `connection_status`. That's a free check that
-the connection works end to end.
+the connection works end to end, and it reports the credits you can spend.
 
 ## Known limits
 
-- **Every `agent_start` is a new project.** You can't continue or revise an
-  existing video over MCP yet. To revise one, use the app.
+- **A follow-up starts from the saved project, not the conversation.**
+  `agent_continue` carries a project's brief, scenes, renders and approvals,
+  but not the earlier chat, so say everything the change needs. It can't attach
+  a PDF yet, and it waits until the project's last invocation has finished.
 - **Access is account-wide.** A connected app or a token can do everything your
   account can over MCP, including spending credits. There are no read-only or
   spend-limited grants yet.
